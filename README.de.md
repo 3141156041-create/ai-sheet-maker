@@ -1,4 +1,4 @@
-# AI Sheet Maker
+# KI-Tabellenwerkstatt
 
 Ein Satz, ein Excel: `.xlsx` mit Formeln, Diagrammen, Stilen und Dropdowns. Vorlagen für Verkauf, Lager, Anwesenheit, Gehalt, Budget, Noten; CSV; lokales Modell; 10 Sprachen.
 

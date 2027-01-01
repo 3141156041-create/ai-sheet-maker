@@ -25,7 +25,7 @@ from .app_html import HTML
 from .i18n import UI
 from .xlsx import build_xlsx
 
-TITLE = "AI Sheet Maker"
+TITLE = "AI表格工坊"
 _ICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
     '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'

@@ -8,9 +8,12 @@ from . import planner
 from .xlsx import build_xlsx
 
 
+TITLE = "AI表格工坊"
+
+
 def main(argv=None):
     root = tk.Tk()
-    root.title("AI Sheet Maker — AI 表格工坊")
+    root.title(TITLE)
     root.geometry("560x320")
     tk.Label(root, text="想要什么表格？", font=("", 16, "bold")).pack(pady=16)
     entry = tk.Entry(root, font=("", 13))

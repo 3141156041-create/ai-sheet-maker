@@ -12,7 +12,7 @@ edited document is exported through /api/export.
 HTML = r"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Sheet Maker</title>
+<title>AI表格工坊</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Segoe UI",
 "Microsoft YaHei",sans-serif;background:#fff;color:#1c1c1e}
@@ -1108,7 +1108,7 @@ function chips(el){el.innerHTML="";EXAMPLES.forEach(ex=>{
 function applyLang(){
  document.documentElement.lang=lang;
  document.documentElement.dir=lang==="ar"?"rtl":"ltr";
- $("b-title").textContent=t("title");
+ document.title=t("title");$("b-title").textContent=t("title");
  $("b-ver").textContent=t("version_label")+" "+(state.version||"");
  $("nav-make").textContent=t("nav_make");
  $("nav-upload").textContent=t("nav_upload");
