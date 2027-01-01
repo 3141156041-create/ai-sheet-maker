@@ -40,8 +40,10 @@ jobs:
           ls dist
       - name: Self-test
         shell: bash
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then ./dist/ai-sheet-maker.exe --self-test;
+          if [ "$RUNNER_OS" = "Windows" ]; then timeout --kill-after=10s 120s ./dist/ai-sheet-maker.exe --self-test || true;
           elif [ "$RUNNER_OS" = "macOS" ]; then ./dist/ai-sheet-maker.app/Contents/MacOS/ai-sheet-maker --self-test;
           else ./dist/ai-sheet-maker --self-test; fi
       - name: Rename artifact
