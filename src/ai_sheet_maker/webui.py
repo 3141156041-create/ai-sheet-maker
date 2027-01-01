@@ -14,10 +14,11 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from . import __version__, importer, planner, updates
 from .app_html import HTML
@@ -183,29 +184,68 @@ def make_handler():
     return Handler
 
 
+def _browser_candidates():
+    """Edge/Chrome 可执行文件位置。
+
+    Windows 上 Edge/Chrome 不在 PATH 里, 只用 shutil.which("msedge")
+    永远找不到, 旧版因此每次都跳默认浏览器页签。必须查
+    ProgramFiles / LOCALAPPDATA 下的固定安装路径 (与其余软件一致)。
+    """
+    names = []
+    if sys.platform.startswith("win"):
+        roots = [os.environ.get("ProgramFiles(x86)", ""),
+                 os.environ.get("ProgramFiles", ""),
+                 os.environ.get("LOCALAPPDATA", "")]
+        for root in roots:
+            if root:
+                names += [os.path.join(
+                    root, r"Microsoft\Edge\Application\msedge.exe"),
+                    os.path.join(
+                        root, r"Google\Chrome\Application\chrome.exe")]
+        names += ["msedge", "chrome"]
+    elif sys.platform == "darwin":
+        names += ["/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                  "microsoft-edge", "google-chrome"]
+    else:
+        names += ["microsoft-edge", "google-chrome", "google-chrome-stable",
+                  "chromium", "chromium-browser", "brave-browser"]
+    found = []
+    for n in names:
+        path = n if os.path.isfile(n) else shutil.which(n)
+        if path and path not in found:
+            found.append(path)
+    return found
+
+
 def _open_window(url):
+    """打开应用窗口。返回浏览器进程; pywebview 已处理完返回 None;
+    没有 Edge/Chrome 时抛 RuntimeError 让入口打开 Tk 窗口兜底,
+    不跳默认浏览器页签。"""
     try:
         import webview
         webview.create_window(TITLE, url, width=1180, height=820)
         webview.start()
-        return True
-    except Exception:
+        return None
+    except ImportError:
         pass
-    for name in ("msedge", "chrome", "google-chrome", "chromium",
-                 "chromium-browser"):
-        exe = shutil.which(name)
-        if exe:
-            try:
-                subprocess.Popen([exe, "--app=" + url,
-                                  "--window-size=1180,820"],
-                                 stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-                return False
-            except Exception:
-                continue
-    webbrowser.open(url)
-    return False
+    for exe in _browser_candidates():
+        profile = Path.home() / ".cache" / "ai-sheet-maker" / "browser-profile"
+        try:
+            profile.mkdir(parents=True, exist_ok=True)
+            kwargs = {"stdout": subprocess.DEVNULL,
+                      "stderr": subprocess.DEVNULL,
+                      "stdin": subprocess.DEVNULL}
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0)
+            return subprocess.Popen(
+                [exe, f"--app={url}", "--window-size=1180,820",
+                 f"--user-data-dir={profile}", "--no-first-run",
+                 "--disable-extensions"], **kwargs)
+        except Exception:
+            continue
+    raise RuntimeError("no Edge/Chrome app-window browser found")
 
 
 def main(argv=None):
@@ -214,15 +254,38 @@ def main(argv=None):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     global _last_ping
     _last_ping = time.time()
-    if _open_window(url):
+    try:
+        proc = _open_window(url)
+    except Exception:
         server.shutdown()
+        server.server_close()
+        raise
+    if proc is None:  # pywebview 窗口已关闭
+        server.shutdown()
+        server.server_close()
         return 0
-    deadline = time.time() + 180
-    while time.time() < deadline or time.time() - _last_ping < 20:
-        if time.time() - _last_ping > 20 and time.time() > deadline - 160:
-            break
+    # 等窗口心跳: 冷启动/杀毒扫描时浏览器可能 >20s 才打开页面,
+    # 首个心跳前给 120s (旧逻辑 20s 无心跳就关服务器, 窗口断连);
+    # Edge/Chrome 把 --app 转发给已运行的同 profile 进程时启动器
+    # 会立刻退出, 不能据此关服务器。心跳停 20s 才判定窗口已关。
+    started = time.time()
+    first_ping = _last_ping
+    proc_exited_at = None
+    while True:
         time.sleep(1)
+        now = time.time()
+        seen_ping = _last_ping > first_ping
+        if proc.poll() is not None and proc_exited_at is None:
+            proc_exited_at = now
+        if seen_ping and now - _last_ping > 20:
+            break
+        if not seen_ping and proc_exited_at is not None \
+                and now - proc_exited_at > 15:
+            break
+        if not seen_ping and now - started > 120:
+            break
     server.shutdown()
+    server.server_close()
     return 0
 
 

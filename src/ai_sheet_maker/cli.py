@@ -73,7 +73,11 @@ def main(argv=None):
         return 0
     if args.command == "gui" or args.command is None:
         from .webui import main as web_main
-        return web_main()
+        try:
+            return web_main()
+        except RuntimeError:  # 无 Edge/Chrome: Tk 窗口兜底, 不跳浏览器
+            from .gui import main as gui_main
+            return gui_main()
     # make
     prompt = " ".join(args.prompt)
     if args.csv:
