@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-sheet-maker"
+version = "0.3.0"
+description = "One sentence to an Excel sheet: formulas, charts, styles, dropdowns. Local model aware, offline rule engine, 10 languages."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+keywords = ["excel", "xlsx", "spreadsheet", "ai", "charts", "formulas"]
+
+[project.scripts]
+ai-sheet-maker = "ai_sheet_maker.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
