@@ -1,0 +1,67 @@
+name: Build downloadable binaries
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: ai-sheet-maker-windows.exe
+          - os: macos-latest
+            artifact: ai-sheet-maker-macos.zip
+          - os: ubuntu-latest
+            artifact: ai-sheet-maker-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller pillow
+      - name: Protect code (obfuscate + encrypt + sign)
+        shell: bash
+        run: |
+          python tools/protect_build.py build
+          python tools/protect_build.py verify
+      - name: Build single-file binary
+        shell: bash
+        run: |
+          ICON=""
+          if [ -f assets/icon.ico ]; then ICON="--icon assets/icon.ico"; fi
+          SEP=":"; if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; fi
+          HIDDEN=""; while read -r m; do [ -n "$m" ] && HIDDEN="$HIDDEN --hidden-import $m"; done < build/protected/hidden_imports.txt
+          pyinstaller --onefile --windowed --name ai-sheet-maker $ICON --paths src pack_entry.py --exclude-module ai_sheet_maker --add-data "build/protected/payload.bin${SEP}protected" --add-data "build/protected/manifest.json${SEP}protected" $HIDDEN
+          ls dist
+      - name: Self-test
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then ./dist/ai-sheet-maker.exe --self-test;
+          elif [ "$RUNNER_OS" = "macOS" ]; then ./dist/ai-sheet-maker.app/Contents/MacOS/ai-sheet-maker --self-test;
+          else ./dist/ai-sheet-maker --self-test; fi
+      - name: Rename artifact
+        shell: bash
+        run: |
+          mkdir -p release
+          if [ -d dist/ai-sheet-maker.app ]; then
+            ditto -c -k --keepParent dist/ai-sheet-maker.app release/${{ matrix.artifact }}
+          else
+            cp dist/ai-sheet-maker* release/${{ matrix.artifact }}
+          fi
+          cd release && (sha256sum ${{ matrix.artifact }} > ${{ matrix.artifact }}.sha256 2>/dev/null || shasum -a 256 ${{ matrix.artifact }} > ${{ matrix.artifact }}.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/${{ matrix.artifact }}
+      - name: Publish to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/${{ matrix.artifact }}
+            release/${{ matrix.artifact }}.sha256
